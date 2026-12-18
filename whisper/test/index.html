@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="録音テスト">
+<title>録音テスト（先生用）</title>
+<style>
+body{font-family:-apple-system,"Hiragino Sans",sans-serif;margin:0;padding:18px;background:#f4f7fb;color:#1d2a3a}
+h1{font-size:20px;margin:0 0 6px}.hint{color:#5b6b80;font-size:14px;margin:0 0 14px}
+.box{background:#fff;border-radius:14px;padding:14px;margin:0 0 12px;box-shadow:0 1px 3px #0002}
+button{font-size:18px;font-weight:800;border:0;border-radius:12px;padding:14px 18px;margin:4px 0;width:100%;color:#fff;background:#2f7fd8}
+button.red{background:#d9443a}button.gray{background:#8a97a8}
+.big{font-size:22px;font-weight:800;margin:6px 0}#log{font-size:13px;white-space:pre-wrap;color:#445}
+</style></head><body>
+<h1>🎤 録音テスト（先生用）</h1>
+<p class="hint">単語トラベルの記録・コインには何も書きません。ホーム画面に追加して、アイコンから開いて試してください。</p>
+<div class="box">開き方：<b id="mode"></b><br>音声の道具：<b id="tool">まだ</b></div>
+<div class="box"><button id="load">① 道具とモデルを読む</button><div id="pct" class="hint"></div></div>
+<div class="box"><p class="big">"I like soccer."</p>
+<button id="rec">② 🎤 録音する</button><button id="stop" class="red" disabled>止めて文字にする</button><button id="cancel" class="gray">やめる（マイクを止める）</button>
+<p>聞こえた英語：<span class="big" id="heard">—</span></p><p class="hint">マイク：<b id="mic">止まっている</b></p></div>
+<div class="box"><div id="log"></div></div>
+<script src="whisper.js?v=20261219-test2"></script>
+<script>
+const $=id=>document.getElementById(id), W=window.TTWhisper; let st=null;
+const log=t=>{$("log").textContent=new Date().toLocaleTimeString()+"  "+t+"\n"+$("log").textContent;};
+$("mode").textContent=W.standalone?"ホーム画面のアイコンから（アプリ版）":"Safari のタブから（ふつうのブラウザ）";
+const micShow=()=>{$("mic").textContent=(st&&st.getTracks().some(t=>t.readyState==="live"))?"使っている":"止まっている";};
+const og=navigator.mediaDevices&&navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+if(og) navigator.mediaDevices.getUserMedia=async c=>{st=await og(c); st.getTracks().forEach(t=>t.addEventListener("ended",micShow)); setTimeout(micShow,50); return st;};
+setInterval(micShow,500);
+$("load").onclick=async()=>{ $("load").disabled=true; const t0=Date.now(); log("読みこみ開始");
+  try{ await W.load(p=>{$("pct").textContent="読みこみ中… "+p+"%";}); $("pct").textContent="読みこみ完了（"+((Date.now()-t0)/1000).toFixed(1)+"秒）"; $("tool").textContent="準備OK"; log("読みこみ完了");
+    performance.getEntriesByType("resource").filter(e=>/whisper|transformers|huggingface|jsdelivr/.test(e.name)).forEach(e=>log("読んだ場所: "+e.name.replace(location.origin,"")));
+  }catch(e){ $("pct").textContent="読みこめませんでした："+e.message; log("ERR "+e.message); $("load").disabled=false; } };
+// 12/19 dot さんの指摘：押すたびに番号（gen）を進める。許可を待つあいだに「やめる」や次の操作があれば番号が変わるので、遅れて許可されても録音しない（whisper.js がその場でマイクを止める）
+let gen=0, busy=false;
+const isMine=g=>()=>g===gen;
+const reset=()=>{ $("stop").disabled=true; $("rec").disabled=false; busy=false; };
+$("rec").onclick=async()=>{ if(busy) return; busy=true; const g=++gen; $("rec").disabled=true; $("heard").textContent="…"; log("マイクの許可を待っています");
+  try{ await W.start(isMine(g)); }
+  catch(e){ if(g!==gen){ log("やめたあとに許可された分は、録音しないで止めました"); micShow(); return; } log("録音できない: "+e.name+" "+e.message); reset(); micShow(); return; }
+  if(g!==gen){ W.cancel(); micShow(); return; }
+  $("stop").disabled=false; log("録音中"); micShow(); };
+$("stop").onclick=async()=>{ const g=gen; $("stop").disabled=true; log("止めた。文字にしています");
+  try{ const t0=Date.now(); const s=await W.stopAndRead(); if(g!==gen) return; $("heard").textContent=s||"（聞きとれませんでした）"; log("文字: "+s+"（"+((Date.now()-t0)/1000).toFixed(1)+"秒）"); }
+  catch(e){ if(g!==gen) return; $("heard").textContent="エラー"; log("ERR "+e.message); } reset(); micShow(); };
+$("cancel").onclick=()=>{ gen++; W.cancel(); reset(); $("heard").textContent="—"; log("やめた"); micShow(); };
+</script></body></html>
